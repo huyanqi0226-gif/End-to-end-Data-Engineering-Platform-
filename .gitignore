@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.pyo
+/tmp/datalake/
+checkpoints/
+outputs/analytics/*.csv.crc

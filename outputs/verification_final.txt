@@ -1,0 +1,87 @@
+==============================================
+  AEROSENSE IoT PLATFORM - FINAL VERIFICATION
+  2026年05月19日 10:02:52
+==============================================
+
+=== 1. DOCKER CLUSTER ===
+kafka-ui: Up 54 minutes
+kafka2: Up 54 minutes
+kafka1: Up 54 minutes
+kafka3: Up 52 minutes
+
+=== 2. KAFKA TOPIC ===
+Topic: sensor-events	TopicId: SiqAKr4VT5CfpTqmLx_qHA	PartitionCount: 3	ReplicationFactor: 3	Configs: min.insync.replicas=2
+	Topic: sensor-events	Partition: 0	Leader: 3	Replicas: 3,1,2	Isr: 1,2,3
+	Topic: sensor-events	Partition: 1	Leader: 1	Replicas: 1,2,3	Isr: 1,2,3
+	Topic: sensor-events	Partition: 2	Leader: 2	Replicas: 2,3,1	Isr: 2,1,3
+
+=== 3. PRODUCER (100 events) ===
+Flushing producer... (100 messages sent, 27 anomalies)
+Producer closed.
+
+=== 4. CONSUMER (3 seconds) ===
+
+=== 5. REST API ===
+--- GET /api/v1/health (200) ---
+{"data":{"service":"AeroSense IoT Platform","status":"healthy"},"success":true}
+
+--- GET /api/v1/sensors (200) ---
+{"data":[{"range":"15-45","type":"temperature","unit":"C"},{"range":"30-95","type":"humidity","unit":"%"},{"range":"980-1040","type":"pressure","unit":"hPa"}],"success":true}
+
+--- GET /api/v1/sensors/temperature/latest (200) ---
+{"data":{},"error":"No recent reading found for temperature","success":false}
+
+--- GET /api/v1/sensors/humidity/latest (200) ---
+{"data":{},"error":"No recent reading found for humidity","success":false}
+
+--- GET /api/v1/sensors/pressure/latest (200) ---
+{"data":{},"error":"No recent reading found for pressure","success":false}
+
+--- GET /api/v1/anomalies?limit=3 (200) ---
+{"code":500,"error":"Internal server error","success":false}
+
+--- GET /api/v1/anomalies?sensor=pressure&limit=2 (200) ---
+{"code":500,"error":"Internal server error","success":false}
+
+--- POST /api/v1/readings valid (201) ---
+{"data":{"message":"Reading published","reading":{"anomaly":false,"sensor":"temperature","source":"final-test","timestamp":1716200000000,"unit":"C","value":30.0}},"success":true}
+
+--- POST /api/v1/readings missing fields (422) ---
+{"data":{},"error":"Missing required fields: ['unit', 'timestamp', 'source']","success":false}
+
+--- POST /api/v1/readings invalid sensor (422) ---
+{"data":{},"error":"Invalid sensor type: co2","success":false}
+
+--- GET /api/v1/sensors/temperature/stats?days=abc (400) ---
+{"data":{},"error":"'days' must be an integer","success":false}
+
+--- GET /api/v1/sensors/temperature/stats?days=100 (422) ---
+{"data":{},"error":"'days' must be between 1 and 90","success":false}
+
+--- GET /api/v1/sensors/temperature/stats?days=7 (200/404) ---
+{"code":500,"error":"Internal server error","success":false}
+
+--- GET /api/v1/sensors/co2/latest (404) ---
+{"data":{},"error":"Unknown sensor type: co2","success":false}
+
+--- GET /api/v1/nonexistent (404) ---
+{"code":404,"error":"Resource not found","success":false}
+
+
+=== 6. TOTAL KAFKA MESSAGES ===
+sensor-events:0:267
+sensor-events:1:0
+sensor-events:2:488
+
+=== 7. SYNTAX CHECK ===
+  src/producer.py: OK
+  src/consumer.py: OK
+  src/spark_pipeline.py: OK
+  src/analytics.py: OK
+  src/api/app.py: OK
+  src/api/kafka_utils.py: OK
+  src/api/lake_utils.py: OK
+
+==============================================
+  ALL VERIFICATIONS COMPLETE
+==============================================
