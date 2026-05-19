@@ -25,6 +25,24 @@ Producer (Python) ──→ Kafka (3 brokers, KRaft) ──→ Spark Streaming �
 
 ## Quick Start
 
+### 0. Windows setup (skip on Linux / macOS)
+
+On Windows with Docker Desktop, PySpark needs explicit host binding and Hadoop native libraries:
+
+```bash
+# 1. Create Hadoop bin directory and download native libraries
+mkdir -p /c/hadoop/bin
+curl -L "https://raw.githubusercontent.com/steveloughran/winutils/master/hadoop-3.0.0/bin/winutils.exe" -o /c/hadoop/bin/winutils.exe
+curl -L "https://raw.githubusercontent.com/steveloughran/winutils/master/hadoop-3.0.0/bin/hadoop.dll" -o /c/hadoop/bin/hadoop.dll
+
+# 2. Set these environment variables before running any PySpark command:
+export HADOOP_HOME="c:/hadoop"
+export SPARK_LOCAL_HOSTNAME="127.0.0.1"
+export PATH="c:/hadoop/bin:$PATH"
+```
+
+> **Why this is needed:** Docker Desktop modifies the Windows hosts file so the machine hostname resolves to `kubernetes.docker.internal`. PySpark uses the system hostname for worker-to-driver communication, causing `Python worker failed to connect back` errors. Setting `SPARK_LOCAL_HOSTNAME=127.0.0.1` and `spark.driver.host=127.0.0.1` forces Spark to bind to the loopback interface. The DLLs provide Hadoop filesystem operations on Windows.
+
 ### 1. Install dependencies
 
 ```bash
@@ -64,13 +82,17 @@ Let it process for a few minutes, then stop with Ctrl+C.
 Alternatively, use the batch pipeline (reads all available Kafka messages at once):
 
 ```bash
-spark-submit src/spark_batch_pipeline.py
+# Windows: set HADOOP_HOME / SPARK_LOCAL_HOSTNAME / PATH first (see step 0)
+python src/spark_batch_pipeline.py
 ```
+
+> The batch pipeline automatically includes the Kafka connector JAR via `spark.jars.packages` and applies Windows compatibility configs internally.
 
 ### 5. Run analytics
 
 ```bash
-spark-submit src/analytics.py
+# Windows: set HADOOP_HOME / SPARK_LOCAL_HOSTNAME / PATH first (see step 0)
+python src/analytics.py
 ```
 
 Results are written to `outputs/analytics/`.
@@ -78,6 +100,7 @@ Results are written to `outputs/analytics/`.
 ### 6. Start the API
 
 ```bash
+# Windows: set HADOOP_HOME / SPARK_LOCAL_HOSTNAME / PATH first (see step 0)
 python src/api/app.py
 ```
 
@@ -144,7 +167,7 @@ curl -X POST http://localhost:5000/api/v1/readings \
 │   ├── producer.py             # Sensor event generator → Kafka
 │   ├── consumer.py             # Kafka consumer (verification)
 │   ├── spark_pipeline.py       # Spark Structured Streaming job
-│   ├── spark_batch_pipeline.py # Batch-mode pipeline (Windows compatible)
+│   ├── spark_batch_pipeline.py # Batch-mode pipeline
 │   ├── run_pipeline_hybrid.py  # Hybrid kafka-python + PySpark pipeline
 │   ├── analytics.py            # Spark SQL analytical queries
 │   └── api/
@@ -159,6 +182,6 @@ curl -X POST http://localhost:5000/api/v1/readings \
 
 ## Notes
 
-- **Windows users**: The Spark Streaming pipeline may not run natively due to Hadoop NativeIO JNI issues. Use the batch pipeline (`spark_batch_pipeline.py`) or run on WSL2/Linux/macOS.
+- **Windows users:** Follow step 0 before running any PySpark command (pipeline, analytics, or API with stats). The fix requires `winutils.exe` + `hadoop.dll` in `c:/hadoop/bin/` and the environment variables `HADOOP_HOME`, `SPARK_LOCAL_HOSTNAME`, and `PATH` set as described.
+- **Stats endpoint** (`/api/v1/sensors/<type>/stats`) depends on the data lake populated by steps 4–5. All other API endpoints read directly from Kafka and work regardless of whether the pipeline has run.
 - **Kafka UI**: Available at http://localhost:8080 after `docker compose up`.
-- The API works independently of Spark — even without a data lake, `/latest`, `/anomalies`, and `/readings` endpoints read/write directly from Kafka.

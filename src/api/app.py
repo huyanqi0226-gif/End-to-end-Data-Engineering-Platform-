@@ -209,9 +209,8 @@ def sensor_stats(sensor_type: str):
 
     # Check if data lake exists, if not return clear message
     curated_path = os.path.join(LAKE_ROOT, "curated", "domain=iot")
-    if not os.path.isdir(curated_path) or not any(
-        f.endswith(".parquet") for f in os.listdir(curated_path) if os.path.isdir(curated_path)
-    ):
+    import glob
+    if not os.path.isdir(curated_path) or not glob.glob(os.path.join(curated_path, "**", "*.parquet"), recursive=True):
         return make_response(None, 404, False,
                              f"No data lake available. Run spark_pipeline.py first.")
 

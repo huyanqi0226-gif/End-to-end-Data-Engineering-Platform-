@@ -18,8 +18,17 @@ CONSUMPTION_PATH = os.path.join(LAKE_ROOT, "consumption", "use_case=sensor_avera
 
 
 def create_spark():
+    import os
+
+    # Windows + Docker Desktop workaround: force driver to bind to 127.0.0.1
+    os.environ.setdefault("HADOOP_HOME", "c:/hadoop")
+    os.environ.setdefault("SPARK_LOCAL_HOSTNAME", "127.0.0.1")
+
     return (
         SparkSession.builder.appName("AeroSenseAnalytics")
+        .config("spark.driver.host", "127.0.0.1")
+        .config("spark.driver.bindAddress", "127.0.0.1")
+        .config("spark.driver.extraJavaOptions", "-Djava.library.path=c:/hadoop/bin")
         .config("spark.sql.adaptive.enabled", "true")
         .getOrCreate()
     )

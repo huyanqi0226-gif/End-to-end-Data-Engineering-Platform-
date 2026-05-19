@@ -33,19 +33,40 @@ def _spark_available():
     return False
 
 
+_API_SPARK = None
+
+
+def _get_api_spark():
+    """Get or create the API SparkSession (singleton, with Windows fixes)."""
+    global _API_SPARK
+    if _API_SPARK is not None:
+        return _API_SPARK
+
+    from pyspark.sql import SparkSession
+
+    os.environ.setdefault("HADOOP_HOME", "c:/hadoop")
+    os.environ.setdefault("SPARK_LOCAL_HOSTNAME", "127.0.0.1")
+    os.environ.setdefault("PYSPARK_PYTHON", "python")
+
+    _API_SPARK = (
+        SparkSession.builder.appName("AeroSenseAPI")
+        .config("spark.driver.host", "127.0.0.1")
+        .config("spark.driver.bindAddress", "127.0.0.1")
+        .config("spark.driver.extraJavaOptions", "-Djava.library.path=c:/hadoop/bin")
+        .config("spark.sql.adaptive.enabled", "true")
+        .master("local[1]")
+        .getOrCreate()
+    )
+    _API_SPARK.sparkContext.setLogLevel("ERROR")
+    return _API_SPARK
+
+
 def _read_parquet_or_empty(path: str):
     """Try to read Parquet with Spark, return empty list if Spark unavailable."""
-    from pyspark.sql import SparkSession, functions as F
+    from pyspark.sql import functions as F
 
-    spark = None
     try:
-        spark = (
-            SparkSession.builder.appName("AeroSenseAPI")
-            .config("spark.sql.adaptive.enabled", "true")
-            .config("spark.hadoop.home.dir", os.environ.get("HADOOP_HOME", "/c/hadoop"))
-            .master("local[*]")
-            .getOrCreate()
-        )
+        spark = _get_api_spark()
         return spark.read.parquet(path)
     except Exception:
         return None
@@ -59,16 +80,8 @@ def get_daily_stats(sensor_type: str, days: int = 7) -> list[dict]:
 
     from pyspark.sql import functions as F
 
-    spark = None
     try:
-        spark = (
-            SparkSession.builder.appName("AeroSenseAPI")
-            .config("spark.sql.adaptive.enabled", "true")
-            .config("spark.hadoop.home.dir", os.environ.get("HADOOP_HOME", "/c/hadoop"))
-            .master("local[*]")
-            .getOrCreate()
-        )
-        spark.sparkContext.setLogLevel("ERROR")
+        spark = _get_api_spark()
         df = spark.read.parquet(CURATED_PATH).filter(F.col("sensor") == sensor_type)
 
         if df.rdd.isEmpty():
@@ -91,9 +104,6 @@ def get_daily_stats(sensor_type: str, days: int = 7) -> list[dict]:
         return [row.asDict() for row in stats.collect()]
     except Exception:
         return []
-    finally:
-        if spark:
-            spark.stop()
 
 
 def get_recent_anomalies(sensor_type: str | None, limit: int = 20) -> list[dict]:
@@ -108,16 +118,8 @@ def _get_anomalies_from_spark(sensor_type: str | None, limit: int = 20) -> list[
     """Get recent anomalies using Spark from the curated zone."""
     from pyspark.sql import functions as F
 
-    spark = None
     try:
-        spark = (
-            SparkSession.builder.appName("AeroSenseAPI")
-            .config("spark.sql.adaptive.enabled", "true")
-            .config("spark.hadoop.home.dir", os.environ.get("HADOOP_HOME", "/c/hadoop"))
-            .master("local[*]")
-            .getOrCreate()
-        )
-        spark.sparkContext.setLogLevel("ERROR")
+        spark = _get_api_spark()
         df = spark.read.parquet(CURATED_PATH).filter(F.col("is_anomaly") == True)
 
         if sensor_type:
@@ -135,9 +137,6 @@ def _get_anomalies_from_spark(sensor_type: str | None, limit: int = 20) -> list[
         return [row.asDict() for row in result.collect()]
     except Exception:
         return []
-    finally:
-        if spark:
-            spark.stop()
 
 
 def _get_anomalies_from_kafka(sensor_type: str | None, limit: int = 20) -> list[dict]:

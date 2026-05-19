@@ -1,0 +1,3 @@
+count,time_seconds,filter_type
+342,0.4660475254058838,no_filter
+333,0.3649930953979492,with_filter
